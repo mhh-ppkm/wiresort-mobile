@@ -9,6 +9,8 @@
 <link rel="icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="WireSort">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>WireSort Mobile: phone camera wire sorting</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -66,10 +68,22 @@ select,textarea,input[type=text]{background:var(--surface2);border:1px solid var
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1b1f24;color:#fff;padding:9px 14px;border-radius:9px;font-size:.88rem;max-width:88vw;z-index:60;text-align:center}
 </style>
 <header class="top"><div class="top-in">
-  <div class="ttl"><h1>WireSort Mobile</h1><p class="by">Wire harness sorting station</p></div>
+  <div class="ttl"><h1>WireSort Mobile</h1><p class="by">Wire harness sorting station · <span id="ver">v6</span></p></div>
 </div></header>
 
 <main>
+<style>
+#inst{margin:10px 0 0;background:#fff;border:2px solid var(--usm);border-radius:12px;padding:12px 14px}
+#inst h2{font-size:1rem;margin:0 0 6px}
+#inst p,#inst li{text-align:justify;font-size:.92rem;line-height:1.45;margin:0 0 6px}
+#inst ol{margin:0 0 8px;padding-left:20px}
+#inst .row{display:flex;gap:8px;flex-wrap:wrap}
+#inst .row .btn{flex:1 1 140px}
+#inst code{word-break:break-all}
+</style>
+<section id="inst" hidden><h2 id="instH">Install WireSort on this phone</h2><div id="instBody"></div>
+<div class="row"><button class="btn primary" id="instGo" hidden>Install now</button><button class="btn" id="instLater">Later</button></div></section>
+
 <!-- RUN -->
 <style>
 .steps{list-style:none;margin:0 0 12px;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;counter-reset:s}
@@ -865,8 +879,30 @@ if(STANDALONE){
   $('libFile').onchange=async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());let n=0;if(!j||j.app!=='wiresort-mobile'||!j.lib)throw 0;
     Object.keys(j.lib).forEach(c=>{const v=j.lib[c];if(!codeOk(c)||!v||!Array.isArray(v.refs))return;const refs=cleanRefs(v.refs);if(refs.length){LIB[c]={refs,t:Date.now()};n++;}});
     lsSet('lib',LIB);if(st.R)matchSlots(st.R,sideCodes(st.side));render();renderLib();$('eraseMsg').textContent=n+' wire codes loaded from the file.';}catch(err){$('eraseMsg').textContent='That file is not a WireSort library file.';}};
-  let instEv=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;$('instBtn').hidden=false;});
-  $('instBtn').onclick=()=>{if(instEv){instEv.prompt();instEv=null;}$('instBtn').hidden=true;};
+  let instEv=null;
+  const UA=navigator.userAgent||'',isIOS=/iPhone|iPad|iPod/.test(UA)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),
+    isAndroid=/Android/.test(UA),inApp=/FBAN|FBAV|Instagram|WhatsApp|Line\/|Telegram|MicroMessenger|; wv\)|GSA\//.test(UA),
+    isSafari=isIOS&&/Safari/.test(UA)&&!/CriOS|FxiOS|EdgiOS|OPiOS/.test(UA),
+    installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+  const here=location.href.split('#')[0].split('?')[0];
+  function instShow(){
+    $('instBtn').hidden=installed();if(installed()){$('inst').hidden=true;return;}
+    if(+lsGet('instLater',0)>Date.now()){$('inst').hidden=true;return;}
+    let h='';$('instGo').hidden=true;
+    if(inApp)h=`<p>This page is open inside a chat or social app, which cannot install apps. Open it in the phone's own browser first:</p><ol><li>Tap the menu (<b>⋮</b> or <b>…</b>) at the top.</li><li>Choose <b>Open in browser</b> (${isIOS?'Safari':'Chrome'}).</li><li>Come back to this box and follow the steps there.</li></ol>`;
+    else if(instEv){h='<p>Tap <b>Install now</b>. WireSort then opens from its own icon on the home screen, full screen, and keeps working without internet.</p>';$('instGo').hidden=false;}
+    else if(isIOS&&isSafari)h='<ol><li>Tap the <b>Share</b> button (the square with an arrow) in the Safari bar.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. Open WireSort from the new icon on the home screen.</li></ol>';
+    else if(isIOS)h='<p>On iPhone, install from Safari. Copy this address, open it in Safari, then tap <b>Share</b> and <b>Add to Home Screen</b>:</p><p><code>'+esc(here)+'</code></p>';
+    else if(isAndroid)h='<ol><li>Open the browser menu (<b>⋮</b>, top right in Chrome).</li><li>Tap <b>Install app</b> or <b>Add to Home screen</b>.</li><li>Tap <b>Install</b>. Open WireSort from the new icon.</li></ol><p>If neither appears, open this page in Chrome.</p>';
+    else h='<p>Open this address on the phone that will sit in the cradle, in Chrome (Android) or Safari (iPhone), and follow the steps shown there:</p><p><code>'+esc(here)+'</code></p>';
+    $('instBody').innerHTML=h;$('inst').hidden=false;
+  }
+  window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;instShow();});
+  window.addEventListener('appinstalled',()=>{instEv=null;$('inst').hidden=true;$('instBtn').hidden=true;toast('WireSort is installed. Open it from the home screen.');});
+  const doInst=async()=>{if(!instEv)return;instEv.prompt();try{await instEv.userChoice;}catch(e){}instEv=null;instShow();};
+  $('instGo').onclick=doInst;$('instBtn').onclick=()=>{if(instEv)return doInst();lsSet('instLater',0);instShow();scrollTo(0,0);};
+  $('instLater').onclick=()=>{lsSet('instLater',Date.now()+3*864e5);$('inst').hidden=true;};
+  instShow();
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }else if(st.src==='live')st.src='camera';
 
