@@ -68,7 +68,7 @@ select,textarea,input[type=text]{background:var(--surface2);border:1px solid var
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1b1f24;color:#fff;padding:9px 14px;border-radius:9px;font-size:.88rem;max-width:88vw;z-index:60;text-align:center}
 </style>
 <header class="top"><div class="top-in">
-  <div class="ttl"><h1>WireSort Mobile</h1><p class="by">Wire harness sorting station · <span id="ver">v7</span></p></div>
+  <div class="ttl"><h1>WireSort Mobile</h1><p class="by">Wire harness sorting station · <span id="ver">v8</span></p></div>
 </div></header>
 
 <main>
@@ -240,7 +240,7 @@ tr.cur td{background:color-mix(in srgb,var(--usm) 13%,transparent)}
     <h2>Reading settings</h2>
     <div class="sl"><label for="sWin">Reading length along the wire</label><input type="range" id="sWin" min="2" max="7" step="0.5"><output id="oWin"></output><small>In slot pitches of 1.5 mm. The window is 10 mm long, so 4.5 pitches (6.75 mm) leaves a margin at both ends.</small></div>
     <div class="sl"><label for="sThr">Wire contrast against the window</label><input type="range" id="sThr" min="4" max="30" step="1"><output id="oThr"></output><small>A slot counts as full when the wire differs from the grey window by more than this colour distance. Lower it if pale wires are missed, raise it if empty slots read as full.</small></div>
-    <div class="sl"><label for="sLim">Match limit</label><input type="range" id="sLim" min="15" max="60" step="1"><output id="oLim"></output><small>A slot whose best library match is further than this is boxed in amber for the technician to confirm.</small></div>
+    <div class="sl"><label for="sLim">Match limit</label><input type="range" id="sLim" min="4" max="40" step="1"><output id="oLim"></output><small>A slot whose best library match is further than this is boxed in amber for the technician to confirm.</small></div>
     <div class="sl"><label for="sRef">Pictures per wire code</label><input type="range" id="sRef" min="3" max="4" step="1"><output id="oRef"></output><small>Three is the minimum; four copes better with twisted stripes.</small></div>
   </div>
   <div class="card">
@@ -467,7 +467,7 @@ function hungarian(a){const n=a.length,m=a[0].length,u=new Float64Array(n+1),v=n
 if(typeof module!=='undefined'&&typeof window==='undefined'){module.exports={analyseStrip,cluster,hungarian,sigDist,nominalSig,rgb2lab,hex2lab};return;}
 
 /* ---------- state ---------- */
-const SET=Object.assign({win:4.5,thr:10,lim:30,refs:3,theme:''},lsGet('set',{}));
+const SET=Object.assign({win:4.5,thr:10,lim:10,gap:3,refs:3,theme:''},lsGet('set',{}));if(SET.lim===30)SET.lim=10;if(SET.gap==null)SET.gap=3;
 let CUSTOM=lsGet('custom',{});
 const LIB=lsGet('lib',{});            /* code -> {refs:[{sig,img,t,demo}],t} */
 let DB=null,dbState='local';
@@ -487,9 +487,9 @@ const calKey=()=>'cal:'+st.har+':'+st.side+(st.src==='live'?':live':'');
 function refsOf(code){return(LIB[code]&&LIB[code].refs)||[];}
 function saveLib(code){lsSet('lib',LIB);if(DB&&code){const id=code.replace(/[^A-Za-z0-9]+/g,'-'),L=LIB[code];
   try{(L&&L.refs.length?DB.doc('wirelib/'+id).set({code,refs:L.refs,t:L.t||Date.now()}):DB.doc('wirelib/'+id).delete()).catch(()=>{});}catch(e){}}}
-function addRef(code,sig,img,demo){const L=LIB[code]||(LIB[code]={refs:[]});L.refs.push({sig,img,t:Date.now(),demo:!!demo});while(L.refs.length>4)L.refs.shift();L.t=Date.now();saveLib(code);}
+function addRef(code,sig,img,demo){const L=LIB[code]||(LIB[code]={refs:[]});L.refs.push({sig,img,t:Date.now(),demo:!!demo});while(L.refs.length>6){const k=L.refs.findIndex(x=>!x.real);L.refs.splice(k>=0?k:0,1);}L.t=Date.now();saveLib(code);}
 function okImg(u){return typeof u==='string'&&/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(u);}
-function cleanRefs(a){return a.filter(r=>r&&okSig(r.sig)&&(!r.img||okImg(r.img))).slice(-4).map(r=>({sig:r.sig.map(x=>({l:x.l,a:x.a,b:x.b,s:x.s})),img:r.img||'',t:+r.t||0,demo:!!r.demo,real:r.real?1:0}));}
+function cleanRefs(a){return a.filter(r=>r&&okSig(r.sig)&&(!r.img||okImg(r.img))).slice(-6).map(r=>({sig:r.sig.map(x=>({l:x.l,a:x.a,b:x.b,s:x.s})),img:r.img||'',t:+r.t||0,demo:!!r.demo,real:r.real?1:0}));}
 function okSig(s){return Array.isArray(s)&&s.length>0&&s.length<=4&&s.every(x=>x&&[x.l,x.a,x.b,x.s].every(Number.isFinite));}
 (async function(){try{if(!window.claude||!window.claude.use)return;const db=await window.claude.use('db');if(!db)return;DB=db;
   const snap=await db.collection('wirelib').get();let n=0;
@@ -540,7 +540,7 @@ function matchSlots(R,codes){const N=R.N,F=[];for(let i=0;i<N;i++)if(R.slots[i].
   const n=Math.max(F.length,codes.length),M=[];
   for(let i=0;i<n;i++){const row=new Array(n).fill(90);if(i<F.length){const sig=R.slots[F[i]].sig,cs=[];codes.forEach((c,j)=>{const k=costOf(sig,c);row[j]=k.d;cs.push({code:c,d:k.d,nom:k.nom});});R.cand[F[i]]=cs.sort((a,b)=>a.d-b.d);}M.push(row);}
   const as=hungarian(M);
-  F.forEach((slot,i)=>{const j=as[i];if(j>=0&&j<codes.length){const k=costOf(R.slots[slot].sig,codes[j]);R.assign[slot]=codes[j];R.dist[slot]=k.d;R.nom[slot]=k.nom;R.flag[slot]=k.d>SET.lim||k.nom;}});}
+  F.forEach((slot,i)=>{const j=as[i];if(j>=0&&j<codes.length){const k=costOf(R.slots[slot].sig,codes[j]);R.assign[slot]=codes[j];R.dist[slot]=k.d;R.nom[slot]=k.nom;const cs=R.cand[slot]||[],tie=cs.length>1&&!cs[0].nom&&!cs[1].nom&&(cs[1].d-cs[0].d)<SET.gap;R.flag[slot]=k.d>SET.lim||k.nom||(cs[0]&&cs[0].code!==codes[j])||tie;}});}
 
 /* ---------- pictures ---------- */
 function toCanvas(src,w,h){const k=Math.min(1,4096/Math.max(w,h),Math.sqrt(16e6/(w*h)));const c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);c.getContext('2d').drawImage(src,0,0,c.width,c.height);return c;}
@@ -551,12 +551,20 @@ const TRIAL=[['trial/BWR_1.jpg','BLACK/WHITE/RED'],['trial/BWR_2.jpg','BLACK/WHI
 const loadImg=src=>new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error('img'));im.src=src;});
 const REALIMG={},TRIALREAD=[];
 const realReady=new Promise(r=>setTimeout(r,0)).then(async()=>{
-  for(const [f,code] of TRIAL){try{const im=await loadImg(f),r=readWirePhoto(im);TRIALREAD.push(Object.assign({f,code},r||{found:false}));if(r&&r.found)(REALIMG[code]=REALIMG[code]||[]).push(r.stripCanvas);}catch(e){TRIALREAD.push({f,code,found:false,err:true});}}
-  if(lsGet('realSeed3',0))return;let n=0;
-  /* replace the earlier, small reference pictures with the clear ones; the technician's own pictures stay */
-  const oldSeed=new Set(TRIALREAD.filter(r=>r.found).map(r=>r.strip));Object.values(LIB).forEach(L=>{if(L&&L.refs)L.refs=L.refs.filter(x=>!x.real&&!oldSeed.has(x.img));});
-  TRIALREAD.forEach(r=>{if(!r.found)return;const L=LIB[r.code];if(L&&L.refs.length>=SET.refs)return;addRef(r.code,r.sig,r.clear||r.strip,false);LIB[r.code].refs[LIB[r.code].refs.length-1].real=1;n++;});
-  lsSet('realSeed3',1);lsSet('lib',LIB);if(n){log(`Library: ${n} pictures of your real wires loaded from the shared photo folder.`,'g');renderLib();if(st.R)matchSlots(st.R,sideCodes(st.side));render();}});
+  /* the shared reference library: 3 bench-camera photos per wire code + 1 phone photo per code for checking, read once and stored in lib-seed.json */
+  let seed=null;try{seed=await (await fetch('lib-seed.json',{cache:'no-cache'})).json();}catch(e){seed=null;}
+  if(seed&&seed.entries){for(const e of seed.entries){TRIALREAD.push({f:e.file,code:e.code,role:e.role,found:true,sig:e.sig,thumb:e.thumb,clear:e.img,strip:e.strip||''});
+      if(e.role==='lib'&&e.sc){try{const im=await loadImg(e.sc);(REALIMG[e.code]=REALIMG[e.code]||[]).push(im);}catch(x){}}}}
+  if(lsGet('realSeed4',0)||!seed)return;
+  /* phones that skipped v7 still hold the first small seed pictures: find them from the first photos and drop them */
+  let legacy=new Set();if(lsGet('realSeed2',0)&&!lsGet('realSeed3',0)){for(const [f] of TRIAL){try{const r=readWirePhoto(await loadImg(f));if(r&&r.found)legacy.add(r.strip);}catch(x){}}}
+  const seeded={};let n=0;
+  TRIALREAD.forEach(r=>{if(r.role!=='lib')return;(seeded[r.code]=seeded[r.code]||[]).push(r);});
+  Object.entries(seeded).forEach(([code,list])=>{const L=LIB[code]||(LIB[code]={refs:[],t:0});
+    L.refs=list.slice(0,3).map(r=>({sig:r.sig,img:r.clear,t:Date.now(),demo:false,real:1}));L.t=Date.now();n+=L.refs.length;});
+  Object.values(LIB).forEach(L=>{if(L&&L.refs)L.refs=L.refs.filter(x=>!legacy.has(x.img));});
+  lsSet('realSeed4',1);lsSet('realSeed3',1);lsSet('lib',LIB);
+  log(`Library: ${n} reference pictures of ${Object.keys(seeded).length} wire codes loaded from the shared photo folder.`,'g');renderLib();if(st.R)matchSlots(st.R,sideCodes(st.side));render();});
 /* artificial comb photo for the demo: list = [{code,slot}] */
 function demoPhoto(N,list,seed){const W=2600,H=1500,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),r=mk(seed*7919+N);
   const pitch=Math.min(N<=8?110:54,W*0.84/Math.max(3,N-1)),x1=W/2-(N-1)/2*pitch,yW=H*0.58,wh=pitch*3.33,ang=0.011;
@@ -756,7 +764,7 @@ function renderLib(){const C=allCodes(),done=C.filter(c=>refsOf(c).length>=SET.r
   $('enBox').innerHTML=`<div class="big"><span class="sw" style="background:${swatch(st.enCode)}"></span><b>${esc(label(st.enCode))}</b><span class="note">used on side ${sides.join(' and ')}; teaching on comb ${st.side}</span></div>
     <div class="shots">${Array.from({length:SET.refs},(_,k)=>`<span>${rf[k]&&okImg(rf[k].img)?`<img src="${rf[k].img}" alt="">`:'<i></i>'}picture ${k+1}${rf[k]&&rf[k].demo?' (practice)':''}</span>`).join('')}</div>`;
   $('enShot').textContent=st.src==='demo'?'Make practice picture of this wire':st.src==='live'?'Open camera for this wire':'Take picture of this wire';
-  $('libList').innerHTML=C.map(c=>{const r=refsOf(c);return`<div class="lrow"><span class="sw" style="background:${swatch(c)}"></span><div style="min-width:0"><div class="cd">${esc(label(c))}</div><div class="rf">${Array.from({length:SET.refs},(_,k)=>r[k]&&okImg(r[k].img)?`<button class="slotb full" data-code="${esc(c)}" data-k="${k}" aria-label="Picture ${k+1} of ${esc(label(c))}, tap to view"><img src="${r[k].img}" alt=""></button>`:`<button class="slotb" data-code="${esc(c)}" data-k="${k}" aria-label="Take picture ${k+1} of ${esc(label(c))}">${k+1} +</button>`).join('')}</div></div><button data-del="${esc(c)}" aria-label="Remove the pictures of ${esc(label(c))}"${r.length?'':' disabled'}>✕</button></div>`;}).join('');}
+  $('libList').innerHTML=C.map(c=>{const r=refsOf(c);return`<div class="lrow"><span class="sw" style="background:${swatch(c)}"></span><div style="min-width:0"><div class="cd">${esc(label(c))}${r.length>SET.refs?` <span class="note">+ ${r.length-SET.refs} from the station phone</span>`:""}</div><div class="rf">${Array.from({length:SET.refs},(_,k)=>r[k]&&okImg(r[k].img)?`<button class="slotb full" data-code="${esc(c)}" data-k="${k}" aria-label="Picture ${k+1} of ${esc(label(c))}, tap to view"><img src="${r[k].img}" alt=""></button>`:`<button class="slotb" data-code="${esc(c)}" data-k="${k}" aria-label="Take picture ${k+1} of ${esc(label(c))}">${k+1} +</button>`).join('')}</div></div><button data-del="${esc(c)}" aria-label="Remove the pictures of ${esc(label(c))}"${r.length?'':' disabled'}>✕</button></div>`;}).join('');}
 $('enSel').onchange=e=>{st.enCode=e.target.value;$('enMsg').textContent='';renderLib();};
 $('enNext').onclick=()=>{const n=nextUntaught(st.enCode);if(n){st.enCode=n;$('enMsg').textContent='';renderLib();}else toast('Every code of this harness has its pictures.');};
 $('enAdd').onclick=()=>{$('enFiles').value='';$('enFiles').click();};
@@ -839,15 +847,16 @@ function readWirePhoto(src){const W0=src.width,H0=src.height,full=document.creat
   cvx.putImageData(ci,0,0);
   return{found:s.found,sig:s.sig,thumb:th.toDataURL('image/jpeg',0.8),strip:sp.toDataURL('image/jpeg',0.8),clear:cv.toDataURL('image/jpeg',0.88),stripCanvas:st};}
 function nearestCode(sig,pool){let best=null;Object.keys(pool).forEach(c=>{pool[c].forEach(r=>{const d=sigDist(sig,r);if(!best||d<best.d)best={code:c,d};});});return best;}
-async function runTrial(){const box=$('trialOut');box.innerHTML=`<p class="note">Reading the ${TRIAL.length} photos…</p>`;const res=[];
+async function runTrial(){const box=$('trialOut');box.innerHTML=`<p class="note">Checking the reference photos…</p>`;const res=[];
   await realReady;TRIALREAD.forEach(r=>res.push(r));
   let ok=0,tested=0;const rows=res.map((r,i)=>{if(!r.found)return{r,txt:r.err?'Photo could not be opened':'No wire found',cls:'st-wait'};
-    const pool={};res.forEach((q,j)=>{if(j!==i&&q.found)(pool[q.code]=pool[q.code]||[]).push(q.sig);});
+    const pool={};res.forEach((q,j)=>{if(j!==i&&q.found&&q.role!=='phone')(pool[q.code]=pool[q.code]||[]).push(q.sig);});
     if(!pool[r.code])return{r,txt:'No other photo of this code to compare with',cls:'st-wait'};
     const b=nearestCode(r.sig,pool);tested++;if(b.code===r.code)ok++;return{r,b,txt:(b.code===r.code?'✓ ':'✗ ')+label(b.code),cls:b.code===r.code?'st-ok':'st-bad'};});
-  box.innerHTML=`<p style="margin:8px 0"><b>${ok} of ${tested}</b> photos matched their own wire code. Each photo was compared only with the <i>other</i> photos, so no photo could match itself.${tested<res.length?` ${res.length-tested===1?'1 could not be tested because its code has only one photo.':(res.length-tested)+' could not be tested because their codes have only one photo each.'}`:''}</p>`+
-    rows.map(x=>`<div class="trow"><img src="${x.r.thumb||''}" alt="Real photo ${esc(x.r.f.split('/').pop())}" class="tph"><div style="min-width:0"><div class="cd">${esc(label(x.r.code))}</div><div class="note" style="margin:2px 0">${esc(x.r.f.split('/').pop())}</div>${x.r.strip?`<img src="${x.r.strip}" alt="" class="tst">`:''}<div class="${x.cls}" style="font-size:.84rem">${esc(x.txt)}${x.b?` <span class="note">(${x.b.d.toFixed(1)})</span>`:''}</div></div></div>`).join('');
-  log(`Trial on the real photos: ${ok} of ${tested} matched their own code.`,ok===tested?'g':'e');}
+  const L1=rows.filter(x=>x.r.role!=='phone'&&x.b),P1=rows.filter(x=>x.r.role==='phone'&&x.b),okL=L1.filter(x=>x.b.code===x.r.code).length,okP=P1.filter(x=>x.b.code===x.r.code).length;
+  box.innerHTML=`<p style="margin:8px 0"><b>Library photos: ${okL} of ${L1.length}</b> matched their own wire code when compared only with the <i>other</i> library photos.</p><p style="margin:8px 0"><b>Phone check photos: ${okP} of ${P1.length}</b> matched. These were taken with a different camera and light, so a low score here means the library should also hold pictures from the station phone (Save these pictures to the library).</p><p class="note">Each photo on its own, without the help of the whole comb. On a comb every code is used once and weak matches are boxed amber for the operator.</p>`+
+    rows.map(x=>`<div class="trow"><img src="${x.r.thumb||''}" alt="Real photo ${esc(x.r.f)}" class="tph"><div style="min-width:0"><div class="cd">${esc(label(x.r.code))}</div><div class="note" style="margin:2px 0">${x.r.role==='phone'?'Phone check photo':'Library photo '+esc(x.r.f.split('/').pop().replace('.jpg',''))}</div>${x.r.strip?`<img src="${x.r.strip}" alt="" class="tst">`:''}<div class="${x.cls}" style="font-size:.84rem">${esc(x.txt)}${x.b?` <span class="note">(${x.b.d.toFixed(1)})</span>`:''}</div></div></div>`).join('');
+  log(`Trial: library ${okL} of ${L1.length}, phone check photos ${okP} of ${P1.length} matched their own code.`,okL===L1.length?'g':'e');}
 $('trialRun').onclick=()=>{runTrial().catch(()=>{$('trialOut').innerHTML='<p class="note">The photos could not be read here.</p>';});};
 $('idBtn').onclick=()=>{$('idFile').value='';$('idFile').click();};
 $('idFile').onchange=async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const out=$('idOut');out.innerHTML='<p class="note">Reading…</p>';
