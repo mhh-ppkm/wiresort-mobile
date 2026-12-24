@@ -68,7 +68,7 @@ select,textarea,input[type=text]{background:var(--surface2);border:1px solid var
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1b1f24;color:#fff;padding:9px 14px;border-radius:9px;font-size:.88rem;max-width:88vw;z-index:60;text-align:center}
 </style>
 <header class="top"><div class="top-in">
-  <div class="ttl"><h1>WireSort Mobile</h1><p class="by">Wire harness sorting station · <span id="ver">v6</span></p></div>
+  <div class="ttl"><h1>WireSort Mobile</h1><p class="by">Wire harness sorting station · <span id="ver">v7</span></p></div>
 </div></header>
 
 <main>
@@ -214,7 +214,7 @@ tr.cur td{background:color-mix(in srgb,var(--usm) 13%,transparent)}
   </div>
   <div class="card">
     <h3>Three picture slots for every wire</h3>
-    <p style="margin-top:6px">Each wire code has its own row of picture slots. Tap an empty slot to take that picture; tap a filled slot twice to remove it and take it again.</p>
+    <p style="margin-top:6px">Each wire code has its own row of picture slots. Tap an empty slot to take that picture. Tap a filled slot to see the picture large, and remove it there if it is not clear.</p>
     <div id="libList"></div>
   </div>
 </section>
@@ -330,6 +330,16 @@ ol.g{padding-left:20px;margin:6px 0}ol.g li{margin:5px 0;text-align:justify}
   </div>
 </section>
 </main>
+<style>
+#pvSheet{position:fixed;inset:0;background:rgba(15,18,22,.72);z-index:70;display:flex;align-items:center;justify-content:center;padding:16px}
+#pvSheet[hidden]{display:none}
+#pvSheet .pvc{background:#fff;border-radius:14px;padding:14px;width:min(560px,100%)}
+#pvSheet img{width:100%;height:auto;display:block;border-radius:8px;border:1px solid rgba(0,0,0,.25);image-rendering:auto}
+#pvSheet p{margin:10px 0;font-size:.92rem;text-align:justify}
+#pvSheet .row{display:flex;gap:8px}#pvSheet .row .btn{flex:1}
+</style>
+<div id="pvSheet" hidden><div class="pvc" role="dialog" aria-label="Library picture"><img id="pvImg" alt="Library picture of the wire"><p id="pvCap"></p><div class="row"><button class="btn warn" id="pvDel">Remove this picture</button><button class="btn primary" id="pvClose">Close</button></div></div></div>
+
 
 <!-- calibration sheet -->
 <style>
@@ -479,7 +489,7 @@ function saveLib(code){lsSet('lib',LIB);if(DB&&code){const id=code.replace(/[^A-
   try{(L&&L.refs.length?DB.doc('wirelib/'+id).set({code,refs:L.refs,t:L.t||Date.now()}):DB.doc('wirelib/'+id).delete()).catch(()=>{});}catch(e){}}}
 function addRef(code,sig,img,demo){const L=LIB[code]||(LIB[code]={refs:[]});L.refs.push({sig,img,t:Date.now(),demo:!!demo});while(L.refs.length>4)L.refs.shift();L.t=Date.now();saveLib(code);}
 function okImg(u){return typeof u==='string'&&/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(u);}
-function cleanRefs(a){return a.filter(r=>r&&okSig(r.sig)&&(!r.img||okImg(r.img))).slice(-4).map(r=>({sig:r.sig.map(x=>({l:x.l,a:x.a,b:x.b,s:x.s})),img:r.img||'',t:+r.t||0,demo:!!r.demo}));}
+function cleanRefs(a){return a.filter(r=>r&&okSig(r.sig)&&(!r.img||okImg(r.img))).slice(-4).map(r=>({sig:r.sig.map(x=>({l:x.l,a:x.a,b:x.b,s:x.s})),img:r.img||'',t:+r.t||0,demo:!!r.demo,real:r.real?1:0}));}
 function okSig(s){return Array.isArray(s)&&s.length>0&&s.length<=4&&s.every(x=>x&&[x.l,x.a,x.b,x.s].every(Number.isFinite));}
 (async function(){try{if(!window.claude||!window.claude.use)return;const db=await window.claude.use('db');if(!db)return;DB=db;
   const snap=await db.collection('wirelib').get();let n=0;
@@ -514,6 +524,11 @@ function readPhoto(img,cal,N,allowShift){let note='',r;
     const b=den>1e-6?(n*sxy-sx*sy)/den:0,a=(sy-b*sx)/n,e=a+b*(N-1);
     if(Math.max(Math.abs(a),Math.abs(e))>0.04&&Math.max(Math.abs(a),Math.abs(e))<0.48){cal=shiftCal(cal,N,img,a,e);r=readStrip(img,cal,N,0);}}
   r.cal=cal;r.note=note;return r;}
+function levelCanvas(c){const x=c.getContext('2d',{willReadFrequently:true}),im=x.getImageData(0,0,c.width,c.height),p=im.data,h=new Uint32Array(256);for(let i=0;i<p.length;i+=4)h[(p[i]*0.3+p[i+1]*0.59+p[i+2]*0.11)|0]++;
+  const t=p.length/4;let lo=0,hi=255,a=0;for(let i=0;i<256;i++){a+=h[i];if(a>t*0.01){lo=i;break;}}a=0;for(let i=255;i>=0;i--){a+=h[i];if(a>t*0.01){hi=i;break;}}
+  if(hi>lo+20){const g=255/(hi-lo);for(let i=0;i<p.length;i+=4)for(let ch=0;ch<3;ch++)p[i+ch]=cl((p[i+ch]-lo)*g,0,255);x.putImageData(im,0,0);}return c;}
+function clearOf(r,i){const c=document.createElement('canvas');c.width=330;c.height=170;const x=c.getContext('2d');x.imageSmoothingQuality='high';
+  x.translate(0,170);x.rotate(-Math.PI/2);x.drawImage(acv,i*r.PW+r.PW*0.15,0,r.PW*0.7,r.H,0,0,170,330);return levelCanvas(c).toDataURL('image/jpeg',0.88);}
 function thumbOf(r,i){const c=document.createElement('canvas');c.width=92;c.height=16;const x=c.getContext('2d');
   x.translate(0,16);x.rotate(-Math.PI/2);x.drawImage(acv,i*r.PW+r.PW*0.22,0,r.PW*0.56,r.H,0,0,16,92);return c.toDataURL('image/jpeg',0.72);}
 
@@ -532,14 +547,16 @@ function toCanvas(src,w,h){const k=Math.min(1,4096/Math.max(w,h),Math.sqrt(16e6/
 async function fileToCanvas(f){try{const b=await createImageBitmap(f,{imageOrientation:'from-image'});const c=toCanvas(b,b.width,b.height);if(b.close)b.close();return c;}
   catch(e){return new Promise((res,rej)=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{res(toCanvas(im,im.naturalWidth,im.naturalHeight));URL.revokeObjectURL(u);};im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('img'));};im.src=u;});}}
 /* the real wire photos from the shared folder: read on start, used for the practice comb, the trial and to fill the library once */
-const TRIAL=[['trial/BWR_1.jpg','BLACK/WHITE/RED'],['trial/BWR_2.jpg','BLACK/WHITE/RED'],['trial/BWR_3.jpg','BLACK/WHITE/RED'],['trial/BGR_1.jpg','BLACK/GREEN/RED'],['trial/BGR_2.jpg','BLACK/GREEN/RED'],['trial/BGR_3.jpg','BLACK/GREEN/RED'],['trial/WRG_1.jpg','WHITE/RED/GREEN'],['trial/WRG_2.jpg','WHITE/RED/GREEN'],['trial/WRG_3.jpg','WHITE/RED/GREEN'],['trial/BWO_1.jpg','BLUE/WHITE/ORANGE'],['trial/GRN_1.jpg','GREEN']];
+const TRIAL=[['trial/BWR_1.jpg','BLACK/WHITE/RED'],['trial/BWR_2.jpg','BLACK/WHITE/RED'],['trial/BWR_3.jpg','BLACK/WHITE/RED'],['trial/BGR_1.jpg','BLACK/GREEN/RED'],['trial/BGR_2.jpg','BLACK/GREEN/RED'],['trial/BGR_3.jpg','BLACK/GREEN/RED'],['trial/WRG_1.jpg','WHITE/RED/GREEN'],['trial/WRG_2.jpg','WHITE/RED/GREEN'],['trial/WRG_3.jpg','WHITE/RED/GREEN'],['trial/BWO_1.jpg','BLUE/WHITE/ORANGE'],['trial/GRN_1.jpg','GREEN'],['trial/BKW_1.jpg','BLACK/WHITE']];
 const loadImg=src=>new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error('img'));im.src=src;});
 const REALIMG={},TRIALREAD=[];
 const realReady=new Promise(r=>setTimeout(r,0)).then(async()=>{
   for(const [f,code] of TRIAL){try{const im=await loadImg(f),r=readWirePhoto(im);TRIALREAD.push(Object.assign({f,code},r||{found:false}));if(r&&r.found)(REALIMG[code]=REALIMG[code]||[]).push(r.stripCanvas);}catch(e){TRIALREAD.push({f,code,found:false,err:true});}}
-  if(lsGet('realSeed2',0))return;let n=0;
-  TRIALREAD.forEach(r=>{if(!r.found)return;const L=LIB[r.code];if(L&&L.refs.some(x=>!x.real)&&L.refs.length>=SET.refs)return;addRef(r.code,r.sig,r.strip,false);LIB[r.code].refs[LIB[r.code].refs.length-1].real=1;n++;});
-  lsSet('realSeed2',1);lsSet('lib',LIB);if(n){log(`Library: ${n} pictures of your real wires loaded from the shared photo folder.`,'g');renderLib();if(st.R)matchSlots(st.R,sideCodes(st.side));render();}});
+  if(lsGet('realSeed3',0))return;let n=0;
+  /* replace the earlier, small reference pictures with the clear ones; the technician's own pictures stay */
+  const oldSeed=new Set(TRIALREAD.filter(r=>r.found).map(r=>r.strip));Object.values(LIB).forEach(L=>{if(L&&L.refs)L.refs=L.refs.filter(x=>!x.real&&!oldSeed.has(x.img));});
+  TRIALREAD.forEach(r=>{if(!r.found)return;const L=LIB[r.code];if(L&&L.refs.length>=SET.refs)return;addRef(r.code,r.sig,r.clear||r.strip,false);LIB[r.code].refs[LIB[r.code].refs.length-1].real=1;n++;});
+  lsSet('realSeed3',1);lsSet('lib',LIB);if(n){log(`Library: ${n} pictures of your real wires loaded from the shared photo folder.`,'g');renderLib();if(st.R)matchSlots(st.R,sideCodes(st.side));render();}});
 /* artificial comb photo for the demo: list = [{code,slot}] */
 function demoPhoto(N,list,seed){const W=2600,H=1500,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),r=mk(seed*7919+N);
   const pitch=Math.min(N<=8?110:54,W*0.84/Math.max(3,N-1)),x1=W/2-(N-1)/2*pitch,yW=H*0.58,wh=pitch*3.33,ang=0.011;
@@ -602,7 +619,7 @@ function resetRun(){st.phase='start';st.R=null;st.gi=0;st.doneG=new Set();st.gon
 function doRead(){const N=Nslots(),codes=sideCodes(st.side);
   const r=readPhoto(st.img,st.cal,N,true);st.calRun=r.cal;
   const R={N,slots:r.slots,PW:r.PW,H:r.H,pitch:r.g.pitch,note:r.note,thumbs:[]};
-  for(let i=0;i<N;i++)R.thumbs[i]=R.slots[i].found?thumbOf(r,i):'';
+  R.clears=[];for(let i=0;i<N;i++){R.thumbs[i]=R.slots[i].found?thumbOf(r,i):'';R.clears[i]=R.slots[i].found&&st.src!=='demo'?clearOf(r,i):'';}
   matchSlots(R,codes);st.R=R;st.phase='read';st.gi=0;st.doneG=new Set();st.gone=new Set();st.problems=null;st.sel=-1;
   const f=R.slots.filter(s=>s.found).length,fl=R.flag.filter(Boolean).length,nm=R.nom.filter(Boolean).length;
   log(`Comb ${st.side} read: ${f} of ${N} slots hold a wire${fl?`, ${fl} to confirm`:''}${nm?`, ${nm} matched by colour name only`:''}.`,f===N&&!fl?'g':'');
@@ -619,7 +636,7 @@ function advance(checked){const G=sideGroups(st.side),g=G[st.gi];groupSlots(g).f
   if(!checked)log(`${g.name} passed on without a check photo.`);
   st.doneG.add(st.gi);const nx=G.findIndex((x,k)=>!st.doneG.has(k));if(nx<0){st.phase='done';st.cycles++;lsSet('cycles',st.cycles);log(`Side ${st.side} of ${st.har} sorted into ${G.length} group${G.length===1?'':'s'}.`,'g');render();return;}
   st.gi=nx;render();const ns=groupSlots(G[st.gi]);if(ns.length)scrollStrip(ns[0]);}
-function saveReadToLib(){const R=st.R;let n=0;R.assign.forEach((c,i)=>{if(c&&R.slots[i].found){addRef(c,R.slots[i].sig,R.thumbs[i],st.src==='demo');n++;}});
+function saveReadToLib(){const R=st.R;let n=0;R.assign.forEach((c,i)=>{if(c&&R.slots[i].found){addRef(c,R.slots[i].sig,(R.clears&&R.clears[i])||R.thumbs[i],st.src==='demo');n++;}});
   matchSlots(R,sideCodes(st.side));log(`${n} pictures added to the wire library from this comb photo${st.src==='demo'?' (practice pictures)':''}.`,'g');toast(n+' pictures saved to the library');render();}
 function setAssign(slot,code){const R=st.R,old=R.assign[slot],j=R.assign.indexOf(code);if(j>=0&&j!==slot){R.assign[j]=old;if(old){const k=costOf(R.slots[j].sig,old);R.dist[j]=k.d;R.nom[j]=k.nom;R.flag[j]=k.d>SET.lim;}}
   R.assign[slot]=code;const k=costOf(R.slots[slot].sig,code);R.dist[slot]=k.d;R.nom[slot]=k.nom;R.flag[slot]=false;log(`Slot ${slot+1} set to ${label(code)} by the technician.`);render();}
@@ -739,19 +756,23 @@ function renderLib(){const C=allCodes(),done=C.filter(c=>refsOf(c).length>=SET.r
   $('enBox').innerHTML=`<div class="big"><span class="sw" style="background:${swatch(st.enCode)}"></span><b>${esc(label(st.enCode))}</b><span class="note">used on side ${sides.join(' and ')}; teaching on comb ${st.side}</span></div>
     <div class="shots">${Array.from({length:SET.refs},(_,k)=>`<span>${rf[k]&&okImg(rf[k].img)?`<img src="${rf[k].img}" alt="">`:'<i></i>'}picture ${k+1}${rf[k]&&rf[k].demo?' (practice)':''}</span>`).join('')}</div>`;
   $('enShot').textContent=st.src==='demo'?'Make practice picture of this wire':st.src==='live'?'Open camera for this wire':'Take picture of this wire';
-  $('libList').innerHTML=C.map(c=>{const r=refsOf(c);return`<div class="lrow"><span class="sw" style="background:${swatch(c)}"></span><div style="min-width:0"><div class="cd">${esc(label(c))}</div><div class="rf">${Array.from({length:SET.refs},(_,k)=>r[k]&&okImg(r[k].img)?`<button class="slotb full" data-code="${esc(c)}" data-k="${k}" aria-label="Picture ${k+1} of ${esc(label(c))}, tap to remove"><img src="${r[k].img}" alt=""></button>`:`<button class="slotb" data-code="${esc(c)}" data-k="${k}" aria-label="Take picture ${k+1} of ${esc(label(c))}">${k+1} +</button>`).join('')}</div></div><button data-del="${esc(c)}" aria-label="Remove the pictures of ${esc(label(c))}"${r.length?'':' disabled'}>✕</button></div>`;}).join('');}
+  $('libList').innerHTML=C.map(c=>{const r=refsOf(c);return`<div class="lrow"><span class="sw" style="background:${swatch(c)}"></span><div style="min-width:0"><div class="cd">${esc(label(c))}</div><div class="rf">${Array.from({length:SET.refs},(_,k)=>r[k]&&okImg(r[k].img)?`<button class="slotb full" data-code="${esc(c)}" data-k="${k}" aria-label="Picture ${k+1} of ${esc(label(c))}, tap to view"><img src="${r[k].img}" alt=""></button>`:`<button class="slotb" data-code="${esc(c)}" data-k="${k}" aria-label="Take picture ${k+1} of ${esc(label(c))}">${k+1} +</button>`).join('')}</div></div><button data-del="${esc(c)}" aria-label="Remove the pictures of ${esc(label(c))}"${r.length?'':' disabled'}>✕</button></div>`;}).join('');}
 $('enSel').onchange=e=>{st.enCode=e.target.value;$('enMsg').textContent='';renderLib();};
 $('enNext').onclick=()=>{const n=nextUntaught(st.enCode);if(n){st.enCode=n;$('enMsg').textContent='';renderLib();}else toast('Every code of this harness has its pictures.');};
 $('enAdd').onclick=()=>{$('enFiles').value='';$('enFiles').click();};
 $('enFiles').onchange=async e=>{const fs=[...(e.target.files||[])].slice(0,4),code=st.enCode,msg=$('enMsg');if(!fs.length)return;let n=0,bad=0;msg.textContent='Reading the photos…';
-  for(const f of fs){try{const c=await fileToCanvas(f),r=readWirePhoto(c);if(r&&r.found){addRef(code,r.sig,r.strip,false);n++;}else bad++;}catch(err){bad++;}}
+  for(const f of fs){try{const c=await fileToCanvas(f),r=readWirePhoto(c);if(r&&r.found){addRef(code,r.sig,r.clear||r.strip,false);n++;}else bad++;}catch(err){bad++;}}
   renderLib();msg.textContent=`${label(code)}: ${n} picture${n===1?'':'s'} added from saved photos${bad?`, ${bad} without a single clear wire skipped`:''}.`;if(n)log(`Library: ${n} saved photo${n===1?'':'s'} of ${label(code)} added.`,'g');};
 $('enShot').onclick=()=>{if(!sideCodes(st.side).length){toast('This side has no wires.');return;}askPhoto('enrol');};
+$('pvClose').onclick=()=>{$('pvSheet').hidden=true;st.view=null;};
+$('pvSheet').addEventListener('click',e=>{if(e.target.id==='pvSheet'){$('pvSheet').hidden=true;st.view=null;}});
+$('pvDel').onclick=()=>{const v=st.view,b=$('pvDel');if(!v)return;if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Tap again to remove';return;}
+  const L=LIB[v.c];if(L){L.refs.splice(v.k,1);L.t=Date.now();saveLib(v.c);}$('pvSheet').hidden=true;st.view=null;renderLib();toast('Picture removed.');};
 $('libList').addEventListener('click',e=>{const sb=e.target.closest('button.slotb');
   if(sb){const c=sb.dataset.code,k=+sb.dataset.k;
     if(!sb.classList.contains("full")){st.enCode=c;$('enMsg').textContent='';renderLib();if(!sideCodes(st.side).includes(c)){const o=st.side==='A'?'B':'A';if(sideCodes(o).includes(c)){st.side=o;lsSet('side',o);resetRun();}}askPhoto('enrol');return;}
-    if(sb.dataset.sure){const L=LIB[c];if(L){L.refs.splice(k,1);L.t=Date.now();saveLib(c);}renderLib();toast('Picture removed.');}
-    else{sb.dataset.sure='1';sb.style.outline='3px solid var(--bad)';toast('Tap the picture again to remove it.');setTimeout(()=>{if(sb.isConnected){delete sb.dataset.sure;sb.style.outline='';}},2500);}
+    const r=refsOf(c)[k];if(!r)return;st.view={c,k};$('pvImg').src=r.img;$('pvCap').textContent=`${label(c)}, picture ${k+1} of ${SET.refs}${r.real?', from the shared photo folder':''}`;
+    const rm=$('pvDel');delete rm.dataset.sure;rm.textContent='Remove this picture';$('pvSheet').hidden=false;
     return;}
   const b=e.target.closest('button[data-del]');if(!b)return;const c=b.dataset.del;if(b.dataset.sure){delete LIB[c];LIB[c]={refs:[],t:Date.now()};saveLib(c);delete LIB[c];lsSet('lib',LIB);renderLib();toast('Pictures of '+label(c)+' removed.');}else{b.dataset.sure='1';b.textContent='Sure?';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='✕';}},2500);}});
 function doEnrol(){const N=Nslots(),code=st.enCode,msg=$('enMsg');showTab('lib');
@@ -760,7 +781,7 @@ function doEnrol(){const N=Nslots(),code=st.enCode,msg=$('enMsg');showTab('lib')
   if(F.length>1){msg.textContent=`${F.length} wires were found (slots ${F.slice(0,6).map(i=>i+1).join(', ')}${F.length>6?'…':''}). Leave only ${label(code)} in the comb and take the picture again.`;return;}
   const s=r.slots[F[0]],prev=refsOf(code),agree=prev.length?sigDist(s.sig,prev[0].sig):null;
   let near=null;allCodes().forEach(c=>{if(c===code)return;refsOf(c).forEach(x=>{const d=sigDist(s.sig,x.sig);if(!near||d<near.d)near={c,d};});});
-  addRef(code,s.sig,thumbOf(r,F[0]),st.src==='demo');const n=refsOf(code).length;
+  addRef(code,s.sig,clearOf(r,F[0]),st.src==='demo');const n=refsOf(code).length;
   let t=`${label(code)}: picture ${n} saved from slot ${F[0]+1}.`;
   if(agree!==null)t+=` It differs from picture 1 by ${agree.toFixed(1)}${agree>25?', which is a lot: check that this is the same wire, or remove its pictures and start again':''}.`;
   if(near)t+=` Nearest other code: ${label(near.c)} at ${near.d.toFixed(1)}${near.d<10?', a look-alike that will need care':''}.`;
@@ -798,7 +819,25 @@ function readWirePhoto(src){const W0=src.width,H0=src.height,full=document.creat
   const th=document.createElement('canvas'),tw=176;th.width=tw;th.height=Math.round(tw*H0/W0);const tx=th.getContext('2d');tx.drawImage(src,0,0,th.width,th.height);
   tx.strokeStyle='#ff2a2a';tx.lineWidth=2;tx.beginPath();for(let i=0;i<SL;i+=6){const X=sm[a+i]*th.width/W0,Y=(Y0+a+i)*th.height/H0;i?tx.lineTo(X+5,Y):tx.moveTo(X+5,Y);}tx.stroke();
   const sp=document.createElement('canvas');sp.width=92;sp.height=16;const spx=sp.getContext('2d');spx.translate(0,16);spx.rotate(-Math.PI/2);spx.drawImage(st,SW*0.22,0,SW*0.56,SL,0,0,16,92);
-  return{found:s.found,sig:s.sig,thumb:th.toDataURL('image/jpeg',0.8),strip:sp.toDataURL('image/jpeg',0.8),stripCanvas:st};}
+  /* a clear picture for the library: the wire straightened at full resolution, lying flat, stretched across so its stripes show, and levelled */
+  /* follow the wire again at full resolution, so the clear picture stays on it where it wiggles */
+  const fine=sm.map((c0,i)=>{const Y=Math.min(H0-1,Y0+i),R=16,bg=[0,0,0];let nb=0;for(const off of [-R-4,-R-2,R+2,R+4]){const X=cl(Math.round(c0+off),0,W0-1),q=(Y*W0+X)*4;bg[0]+=D[q];bg[1]+=D[q+1];bg[2]+=D[q+2];nb++;}
+    bg[0]/=nb;bg[1]/=nb;bg[2]/=nb;let sw=0,sx=0;for(let X=Math.round(c0-R);X<=Math.round(c0+R);X++){if(X<0||X>=W0)continue;const q=(Y*W0+X)*4,dv=Math.abs(D[q]-bg[0])+Math.abs(D[q+1]-bg[1])+Math.abs(D[q+2]-bg[2]),wv=dv>30?dv*dv:0;sw+=wv;sx+=wv*X;}
+    return sw>0?sx/sw:NaN;});
+  for(let i=0;i<fine.length;i++)if(!Number.isFinite(fine[i]))fine[i]=sm[i];
+  const med=fine.map((_,i)=>{const w=[];for(let j=Math.max(0,i-6);j<=Math.min(fine.length-1,i+6);j++)w.push(fine[j]);w.sort((p,q)=>p-q);return w[w.length>>1];});
+  const sc2=med.map((_,i)=>{let s=0,c=0;for(let j=Math.max(0,i-4);j<=Math.min(med.length-1,i+4);j++){s+=med[j];c++;}return s/c;});
+  const OW=330,OH=170,ACR=48,LEN=Math.min(sc2.length,620),a2=Math.max(0,((sc2.length-LEN)/2)|0),cv=document.createElement('canvas');cv.width=OW;cv.height=OH;
+  const cvx=cv.getContext('2d'),ci=cvx.createImageData(OW,OH),px=ci.data,lum=new Uint32Array(256);
+  for(let u=0;u<OW;u++){const t=a2+u*(LEN-1)/(OW-1),i0=Math.floor(t),fy=t-i0,i1=Math.min(sc2.length-1,i0+1),c=sc2[i0]+(sc2[i1]-sc2[i0])*fy,Y=Math.min(H0-1,Y0+i0);
+    for(let v=0;v<OH;v++){const X=c-ACR/2+v*ACR/(OH-1),x0=Math.floor(X),fx2=X-x0,xa=cl(x0,0,W0-1),xb=cl(x0+1,0,W0-1),Yb=Math.min(H0-1,Y+1),q=(v*OW+u)*4;
+      for(let ch=0;ch<3;ch++){const p00=D[(Y*W0+xa)*4+ch],p01=D[(Y*W0+xb)*4+ch],p10=D[(Yb*W0+xa)*4+ch],p11=D[(Yb*W0+xb)*4+ch];
+        px[q+ch]=(p00+(p01-p00)*fx2)*(1-fy)+(p10+(p11-p10)*fx2)*fy;}
+      px[q+3]=255;lum[(px[q]*0.3+px[q+1]*0.59+px[q+2]*0.11)|0]++;}}
+  const tot=OW*OH;let lo=0,hi=255,acc=0;for(let i=0;i<256;i++){acc+=lum[i];if(acc>tot*0.01){lo=i;break;}}acc=0;for(let i=255;i>=0;i--){acc+=lum[i];if(acc>tot*0.01){hi=i;break;}}
+  const g=hi>lo+20?Math.min(1.45,245/(hi-lo)):1;for(let i=0;i<px.length;i+=4)for(let ch=0;ch<3;ch++)px[i+ch]=cl((px[i+ch]-lo)*g,0,255);
+  cvx.putImageData(ci,0,0);
+  return{found:s.found,sig:s.sig,thumb:th.toDataURL('image/jpeg',0.8),strip:sp.toDataURL('image/jpeg',0.8),clear:cv.toDataURL('image/jpeg',0.88),stripCanvas:st};}
 function nearestCode(sig,pool){let best=null;Object.keys(pool).forEach(c=>{pool[c].forEach(r=>{const d=sigDist(sig,r);if(!best||d<best.d)best={code:c,d};});});return best;}
 async function runTrial(){const box=$('trialOut');box.innerHTML=`<p class="note">Reading the ${TRIAL.length} photos…</p>`;const res=[];
   await realReady;TRIALREAD.forEach(r=>res.push(r));
@@ -806,7 +845,7 @@ async function runTrial(){const box=$('trialOut');box.innerHTML=`<p class="note"
     const pool={};res.forEach((q,j)=>{if(j!==i&&q.found)(pool[q.code]=pool[q.code]||[]).push(q.sig);});
     if(!pool[r.code])return{r,txt:'No other photo of this code to compare with',cls:'st-wait'};
     const b=nearestCode(r.sig,pool);tested++;if(b.code===r.code)ok++;return{r,b,txt:(b.code===r.code?'✓ ':'✗ ')+label(b.code),cls:b.code===r.code?'st-ok':'st-bad'};});
-  box.innerHTML=`<p style="margin:8px 0"><b>${ok} of ${tested}</b> photos matched their own wire code. Each photo was compared only with the <i>other</i> photos, so no photo could match itself.${tested<res.length?` ${res.length-tested} could not be tested because its code has only one photo.`:''}</p>`+
+  box.innerHTML=`<p style="margin:8px 0"><b>${ok} of ${tested}</b> photos matched their own wire code. Each photo was compared only with the <i>other</i> photos, so no photo could match itself.${tested<res.length?` ${res.length-tested===1?'1 could not be tested because its code has only one photo.':(res.length-tested)+' could not be tested because their codes have only one photo each.'}`:''}</p>`+
     rows.map(x=>`<div class="trow"><img src="${x.r.thumb||''}" alt="Real photo ${esc(x.r.f.split('/').pop())}" class="tph"><div style="min-width:0"><div class="cd">${esc(label(x.r.code))}</div><div class="note" style="margin:2px 0">${esc(x.r.f.split('/').pop())}</div>${x.r.strip?`<img src="${x.r.strip}" alt="" class="tst">`:''}<div class="${x.cls}" style="font-size:.84rem">${esc(x.txt)}${x.b?` <span class="note">(${x.b.d.toFixed(1)})</span>`:''}</div></div></div>`).join('');
   log(`Trial on the real photos: ${ok} of ${tested} matched their own code.`,ok===tested?'g':'e');}
 $('trialRun').onclick=()=>{runTrial().catch(()=>{$('trialOut').innerHTML='<p class="note">The photos could not be read here.</p>';});};

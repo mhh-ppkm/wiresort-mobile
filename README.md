@@ -9,4 +9,4 @@ Install on the phone: open https://mhh-ppkm.github.io/wiresort-mobile/ in the ph
 
 After that WireSort opens from its own home screen icon, full screen, and works offline. New versions load by themselves the next time the app is opened with internet.
 
-The `trial/` folder holds reference photos of single wires. They are loaded into the library on first start and used by the trial in the Library tab. Each wire code needs three photos; codes without photos are boxed amber after a read for the technician to confirm.
+The `trial/` folder holds 12 reference photos of single wires (BLACK/WHITE added in v7). In the library each one is shown as a clear, straightened close-up of the wire; tap a picture to see it large. They are loaded into the library on first start and used by the trial in the Library tab. Each wire code needs three photos; codes without photos are boxed amber after a read for the technician to confirm.
